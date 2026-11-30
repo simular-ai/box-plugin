@@ -15,13 +15,13 @@ Install **box by Simular** from the Claude plugin directory. Then sign in once w
 ## What goes to box
 
 - **Box tool calls** go to `mcp.box.simular.ai`, signed in as you, and act only inside your own box.
-- **Files you ask Claude to move**, and nothing else, go only to your own box over box's API. Claude never sends a secret (`.env`, keys, credentials, cloud or ssh config), and leaves `.env` out when it copies a folder up.
-- **No other service's credentials.** The plugin asks for no API key of another service. It never sends your credentials, credential files or environment variables to box; an interactive `rsh` session passes only your terminal type.
-- **The CLI's own sign-in** is to your box account (`npx -y @simular-ai/box@1.2.2 login`, in the browser). Its token is kept in the macOS Keychain, or on Linux in `~/.simular-box/credentials.json` with mode 0600, and is sent only to box.
+- **Files you ask Claude to move**, and nothing else, go only to your own box over box's API. The skill tells Claude never to send a secret (`.env`, keys, credentials, cloud or ssh config), and to leave `.env` out when it copies a folder up.
+- **No other service's credentials.** The plugin asks for no API key of another service. The CLI sends none of your credentials, credential files or environment variables to box; an interactive `rsh` session passes only your terminal type.
+- **The CLI's own sign-in** is to your box account (`npx -y @simular-ai/box@1.2.2 login`, in the browser). Its token is kept in your OS credential store (the macOS Keychain, Windows Credential Manager) where there is one, otherwise in `~/.simular-box/credentials.json`, readable only by you, and is sent only to box.
 
 ## Permissions
 
-The plugin starts no other Claude session or agent, and changes no permission setting. Each box tool and each command Claude runs on your computer asks for your permission as usual.
+The plugin starts no other Claude session or agent, and changes no permission setting. Box tools and the commands Claude runs on your computer ask for permission as your Claude Code permission settings say.
 
 ## Support
 
