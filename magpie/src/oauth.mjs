@@ -2,15 +2,16 @@
 // registration, a loopback callback on 127.0.0.1. Adapted from
 // packages/goanyapi/src/oauth.ts in magpie-community/plugins (MIT).
 import { createHash, randomBytes } from "node:crypto"
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
-import { dirname } from "node:path"
 import { serviceURL } from "./types.mjs"
 
-const SCOPES = "boxes connect"
+// boxes: the user's boxes only. connect adds every account the user has
+// connected to box (Gmail, GitHub, ...), so it is asked for only when the
+// user picks the sign-in that says so.
+export const SCOPE_BOXES = "boxes"
+export const SCOPE_WITH_CONNECTED = "boxes connect"
 const NETWORK_TIMEOUT = 15_000
 const LOGIN_TIMEOUT = 5 * 60_000
-const CALLBACK = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/callback$/
 
 async function json(url, init = {}) {
   const timeout = AbortSignal.timeout(NETWORK_TIMEOUT)
@@ -94,38 +95,22 @@ export async function refreshToken(auth, signal) {
   return credential(tokens, auth.clientId, { issuer: auth.issuer, token_endpoint: auth.tokenEndpoint }, auth.refresh)
 }
 
-// The registered public client and its loopback port are reused, so each
-// sign-in does not register another OAuth client at box.
-async function savedClient(file, issuer) {
-  if (!file) return undefined
-  try {
-    const value = JSON.parse(await readFile(file, "utf8"))
-    if (
-      value?.issuer === issuer &&
-      typeof value.clientId === "string" &&
-      value.clientId &&
-      typeof value.redirectUri === "string" &&
-      CALLBACK.test(value.redirectUri)
-    )
-      return value
-  } catch {}
-  return undefined
-}
-
-function listen(server, port) {
+function listen(server) {
   return new Promise((resolve, reject) => {
     const failed = (error) => reject(error)
     server.once("error", failed)
-    server.listen(port, "127.0.0.1", () => {
+    server.listen(0, "127.0.0.1", () => {
       server.off("error", failed)
       resolve()
     })
   })
 }
 
-export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFile, mcpPath = "/mcp" } = {}) {
+// box keeps nothing per registered client and accepts a loopback redirect
+// on any port (RFC 8252 section 7.3), so each sign-in registers afresh on a
+// free port.
+export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, mcpPath = "/mcp", scope = SCOPE_BOXES } = {}) {
   const metadata = await discover(baseUrl, mcpPath)
-  let saved = await savedClient(clientFile, metadata.issuer)
   const state = randomBytes(32).toString("base64url")
   const verifier = randomBytes(48).toString("base64url")
   const challenge = createHash("sha256").update(verifier).digest("base64url")
@@ -152,14 +137,7 @@ export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFil
     settle(error ? { error: "box sign-in was declined. Try signing in again." } : { code })
     res.end(error ? "Sign-in declined. Return to Magpie." : "Signed in to box. Return to Magpie.")
   })
-  try {
-    await listen(server, saved ? Number(CALLBACK.exec(saved.redirectUri)[1]) : 0)
-  } catch (error) {
-    // Its port is taken: sign in through a new client instead.
-    if (!saved) throw error
-    saved = undefined
-    await listen(server, 0)
-  }
+  await listen(server)
   server.unref()
   const close = () => {
     server.close()
@@ -172,40 +150,31 @@ export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFil
   timer.unref()
   try {
     const redirect = `http://127.0.0.1:${server.address().port}/callback`
-    let clientId = saved?.clientId
-    if (!clientId) {
-      const registration = await json(metadata.registration_endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_name: "box for Magpie",
-          application_type: "native",
-          redirect_uris: [redirect],
-          token_endpoint_auth_method: "none",
-          grant_types: ["authorization_code", "refresh_token"],
-          response_types: ["code"],
-          scope: SCOPES,
-        }),
-      })
-      if (
-        !registration.client_id ||
-        (registration.token_endpoint_auth_method && registration.token_endpoint_auth_method !== "none")
-      )
-        throw new Error("box did not register a public OAuth client.")
-      clientId = registration.client_id
-      if (clientFile) {
-        // The client is public: losing this file costs one registration.
-        await mkdir(dirname(clientFile), { recursive: true })
-          .then(() => writeFile(clientFile, JSON.stringify({ issuer: metadata.issuer, clientId, redirectUri: redirect }), { mode: 0o600 }))
-          .catch(() => {})
-      }
-    }
+    const registration = await json(metadata.registration_endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "box for Magpie",
+        application_type: "native",
+        redirect_uris: [redirect],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        scope,
+      }),
+    })
+    if (
+      !registration.client_id ||
+      (registration.token_endpoint_auth_method && registration.token_endpoint_auth_method !== "none")
+    )
+      throw new Error("box did not register a public OAuth client.")
+    const clientId = registration.client_id
     const url = new URL(metadata.authorization_endpoint)
     const params = {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirect,
-      scope: SCOPES,
+      scope,
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -213,11 +182,6 @@ export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFil
     if (metadata.resource) params.resource = metadata.resource
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
     let completed = false
-    // A reused client the server no longer knows fails in the browser, so a
-    // sign-in that does not finish registers afresh next time.
-    const forget = async () => {
-      if (saved && clientFile) await unlink(clientFile).catch(() => {})
-    }
     return {
       url: url.href,
       instructions: "Sign in to box in your browser, then return to Magpie. The browser must run on the same computer as Magpie.",
@@ -227,10 +191,7 @@ export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFil
         completed = true
         try {
           const response = await result
-          if (response.error) {
-            await forget()
-            return { type: "failed", error: response.error }
-          }
+          if (response.error) return { type: "failed", error: response.error }
           const body = {
             grant_type: "authorization_code",
             code: response.code,
@@ -247,7 +208,6 @@ export async function startOAuth(baseUrl, { timeoutMs = LOGIN_TIMEOUT, clientFil
           const { type: _, ...auth } = credential(tokens, clientId, metadata)
           return { type: "success", ...auth }
         } catch (error) {
-          await forget()
           return { type: "failed", error: error instanceof Error ? error.message : "box sign-in failed." }
         } finally {
           clearTimeout(timer)

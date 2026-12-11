@@ -14,7 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Credentials } from "./src/auth.mjs"
 import { BoxMcp } from "./src/mcp.mjs"
-import { startOAuth } from "./src/oauth.mjs"
+import { SCOPE_BOXES, SCOPE_WITH_CONNECTED, startOAuth } from "./src/oauth.mjs"
 import { MCP_BASE, MCP_PATH, PROVIDER, serviceURL } from "./src/types.mjs"
 
 const CACHE_FILE = "simular-box-tools.json"
@@ -135,9 +135,20 @@ export async function BoxTools(input, options = {}) {
 
   async function call(remote, args, ctx) {
     const signal = AbortSignal.any([ctx?.abort ?? new AbortController().signal, AbortSignal.timeout(options.callTimeoutMs ?? CALL_MS)])
-    const result = await withToken({ ...ctx, abort: signal }, (token) =>
-      mcp.request(token, "tools/call", { name: remote, arguments: isObject(args) ? args : {} }, signal),
-    )
+    let result
+    try {
+      result = await withToken({ ...ctx, abort: signal }, (token) =>
+        mcp.request(token, "tools/call", { name: remote, arguments: isObject(args) ? args : {} }, signal),
+      )
+    } catch (error) {
+      // box lists only what the sign-in allows: connector tools need the
+      // "with connected accounts" sign-in.
+      if (/unknown tool/i.test(error.message))
+        throw new Error(
+          `box has no tool ${remote} for this sign-in. Run list_tools for the current ones. Connector tools (Gmail, GitHub, Google Drive, ...) need "Sign in to box (with connected accounts)".`,
+        )
+      throw error
+    }
     if (result?.isError === true) throw failure(result)
     return { output: asText(result, options.imageDir ?? join(tmpdir(), "magpie-box")) }
   }
@@ -206,10 +217,18 @@ export async function BoxTools(input, options = {}) {
       provider: PROVIDER,
       single: true,
       methods: [
+        // Your boxes only: the default.
         {
           type: "oauth",
           label: "Sign in to box",
-          authorize: () => startOAuth(base, { clientFile: join(input.directory, "simular-box-oauth-client.json"), mcpPath: MCP_PATH }),
+          authorize: () => startOAuth(base, { mcpPath: MCP_PATH, scope: SCOPE_BOXES }),
+        },
+        // Adds the accounts you connected to box (Gmail, GitHub, ...), for
+        // box's connector tools. Only when the user picks it.
+        {
+          type: "oauth",
+          label: "Sign in to box (with connected accounts)",
+          authorize: () => startOAuth(base, { mcpPath: MCP_PATH, scope: SCOPE_WITH_CONNECTED }),
         },
         { type: "api", label: "box personal key (cb_...)", placeholder: "cb_..." },
       ],
