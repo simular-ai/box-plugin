@@ -145,7 +145,7 @@ export async function BoxTools(input, options = {}) {
       // "with connected accounts" sign-in.
       if (/unknown tool/i.test(error.message))
         throw new Error(
-          `box has no tool ${remote} for this sign-in. Run list_tools for the current ones. Connector tools (Gmail, GitHub, Google Drive, ...) need "Sign in to box (with connected accounts)".`,
+          `box has no tool ${remote} for this sign-in. Run list_tools for the current ones. Connector tools (Gmail, GitHub, Google Drive, ...) need "Sign in to box (with connected accounts)"; a personal key never has them.`,
         )
       throw error
     }

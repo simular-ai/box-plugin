@@ -11,7 +11,7 @@ Sign-in has three options:
 
 - **Sign in to box** (default) grants access to your boxes only (OAuth scope `boxes`).
 - **Sign in to box (with connected accounts)** also grants the accounts you connected to box, such as Gmail and GitHub (scope `boxes connect`). Pick it only if your agents need box's connector tools.
-- **box personal key** (`cb_...`, from box.simular.ai): `magpie plugin login simular-box api`, or set `BOX_API_KEY` in the environment.
+- **box personal key** (`cb_...`, from box.simular.ai): `magpie plugin login simular-box api`, or set `BOX_API_KEY` in the environment. A key reaches your boxes only, never your connected accounts.
 
 magpie serves the tools on its MCP server, `/mcp/magpie/tools`, named `box_<tool>`: for example `box_shell`, `box_screenshot`, `box_browser_fetch` and `box_status` (box's own `box_` prefix is not repeated).
 
