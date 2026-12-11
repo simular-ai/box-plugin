@@ -1,0 +1,36 @@
+# @magpie-community/tools-box
+
+[box by Simular](https://box.simular.ai) gives an agent its own cloud Linux computer with Chrome, a shell and a desktop. This plugin makes box's tools available to every agent [magpie](https://usemagpie.ai) connects. You sign in to box once in magpie, and every agent can use your box.
+
+```sh
+magpie plugin add @magpie-community/tools-box
+magpie plugin login simular-box          # opens box sign-in in the browser
+```
+
+You can also paste a personal key (`cb_...`, from box.simular.ai) instead of signing in: `magpie plugin login simular-box api`. Or set `BOX_API_KEY` in the environment.
+
+magpie serves the tools on its MCP server, `/mcp/magpie/tools`, named `box_<tool>`: for example `box_shell`, `box_screenshot`, `box_browser_fetch` and `box_status` (box's own `box_` prefix is not repeated).
+
+## How it works
+
+- Each call goes to box's MCP server, `https://mcp.box.simular.ai/mcp`, signed in as you. The plugin itself runs no box logic, so new box features arrive without a plugin update.
+- Sign-in is OAuth 2.1 with PKCE and a loopback callback on `127.0.0.1`. The OAuth client is registered with box the first time you sign in. magpie keeps the tokens in its `plugin-auth.json`, and the plugin renews them when they expire.
+- The tool list shown at startup comes from the last live list (kept in magpie's config folder as `simular-box-tools.json`), or else from the copy in this package (`box-tools.json`). Loading the plugin never waits on the network. `box_list_tools` reads the live list, and `box_call_tool` runs a tool box added after magpie started.
+- magpie passes tool results to agents as text. Images, such as screenshots, are saved as files under the system temp folder (`magpie-box/`), and the result gives the file's path. Agents that can open local files, such as Claude Code and Codex, can view them there.
+
+## Limits
+
+- magpie stops a tool call after 55 seconds. Long `gui_plan` or `script_run` calls (box allows up to 110 seconds) are cut off at that point, and the box may still finish the work. Keep those calls short.
+- Tool results, including web page text that box read, are untrusted content for the agent.
+
+## Test
+
+```sh
+node --test tests/
+```
+
+The tests run against a local fake of box's MCP server. They make no network calls.
+
+## 中文
+
+把 [box by Simular](https://box.simular.ai)（给 agent 用的云端 Linux 电脑：Chrome、终端、桌面）提供给 magpie 连接的每个 agent。在 magpie 里登录一次 box（浏览器登录，或粘贴 `cb_` 开头的个人 key），所有 agent 都能用你的 box。工具名是 `box_shell`、`box_screenshot` 等。截图会存成本机文件，结果里给出文件路径。magpie 单次工具调用最长 55 秒。
