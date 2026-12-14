@@ -76,29 +76,50 @@ function failure(result) {
 
 const IMAGE_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }
 
-// magpie hands an agent a tool's answer as text only (a string, or
-// {output}), so box's MCP content is written out as text: text parts as
-// they are, each image saved to a file whose path the agent can open, and
-// structuredContent when there is nothing else.
-function asText(result, imageDir) {
-  const parts = []
+// box's MCP result as a magpie tool answer: {output, content}.
+// - content: box's own parts, which magpie 0.1.6446 and later hands the
+//   agent as they are, images included. Parts magpie takes are text and
+//   image; links and embedded resources are given as their text.
+// - output: the same as text alone, for magpie before 0.1.6446, which reads
+//   only output. Each image there is saved to a file and named by its path.
+function answer(result, imageDir) {
+  const content = []
+  const text = []
   for (const c of Array.isArray(result?.content) ? result.content : []) {
-    if (c?.type === "text" && typeof c.text === "string") parts.push(c.text)
-    else if (c?.type === "image" && typeof c.data === "string") {
-      const ext = IMAGE_EXT[c.mimeType] ?? "png"
-      try {
-        mkdirSync(imageDir, { recursive: true, mode: 0o700 })
-        const file = join(imageDir, `box-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`)
-        writeFileSync(file, Buffer.from(c.data, "base64"), { mode: 0o600 })
-        parts.push(`[image ${c.mimeType ?? "image/" + ext} saved to ${file}]`)
-      } catch {
-        parts.push("[image could not be saved]")
-      }
-    } else if (c?.type === "resource_link" && typeof c.uri === "string") parts.push(c.uri)
-    else if (c?.type === "resource" && typeof c.resource?.text === "string") parts.push(c.resource.text)
+    if (c?.type === "text" && typeof c.text === "string") {
+      content.push({ type: "text", text: c.text })
+      text.push(c.text)
+    } else if (c?.type === "image" && typeof c.data === "string") {
+      const mimeType = typeof c.mimeType === "string" ? c.mimeType : "image/png"
+      content.push({ type: "image", data: c.data, mimeType })
+      text.push(saveImage(c.data, mimeType, imageDir))
+    } else if (c?.type === "resource_link" && typeof c.uri === "string") {
+      content.push({ type: "text", text: c.uri })
+      text.push(c.uri)
+    } else if (c?.type === "resource" && typeof c.resource?.text === "string") {
+      content.push({ type: "text", text: c.resource.text })
+      text.push(c.resource.text)
+    }
   }
-  if (!parts.length && result?.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent))
-  return parts.join("\n")
+  if (!text.length && result?.structuredContent !== undefined) {
+    const json = JSON.stringify(result.structuredContent)
+    content.push({ type: "text", text: json })
+    text.push(json)
+  }
+  const output = text.join("\n")
+  return content.length ? { output, content } : { output }
+}
+
+function saveImage(data, mimeType, imageDir) {
+  const ext = IMAGE_EXT[mimeType] ?? "png"
+  try {
+    mkdirSync(imageDir, { recursive: true, mode: 0o700 })
+    const file = join(imageDir, `box-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`)
+    writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 })
+    return `[image ${mimeType} saved to ${file}]`
+  } catch {
+    return "[image could not be saved]"
+  }
 }
 
 export async function BoxTools(input, options = {}) {
@@ -150,7 +171,7 @@ export async function BoxTools(input, options = {}) {
       throw error
     }
     if (result?.isError === true) throw failure(result)
-    return { output: asText(result, options.imageDir ?? join(tmpdir(), "magpie-box")) }
+    return answer(result, options.imageDir ?? join(tmpdir(), "magpie-box"))
   }
 
   const kept = cacheFile ? readCache(cacheFile) : []

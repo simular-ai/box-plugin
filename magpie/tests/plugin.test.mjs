@@ -184,6 +184,18 @@ test("images are saved to files the agent can open, text kept", async () => {
   const m = /^the screen\n\[image image\/png saved to (.+\.png)\]$/.exec(out.output)
   assert.ok(m, out.output)
   assert.equal(readFileSync(m[1], "utf8"), "PNGDATA")
+  // newer magpie hands the agent box's own parts, the image as an image
+  assert.deepEqual(out.content, [
+    { type: "text", text: "the screen" },
+    { type: "image", data: Buffer.from("PNGDATA").toString("base64"), mimeType: "image/png" },
+  ])
+})
+
+test("structured-only results come back as one text part", async () => {
+  const box = await fakeBox()
+  const plugin = await BoxTools(input(), { mcpBaseUrl: box.base, apiKey: "cb_test" })
+  const out = await plugin.tool.call_tool.execute({ name: "box_status" }, ctx())
+  assert.deepEqual(out.content, [{ type: "text", text: '{"state":"running"}' }])
 })
 
 // A fake box authorization server: metadata under the MCP path, dynamic

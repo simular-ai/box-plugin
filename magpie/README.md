@@ -20,11 +20,11 @@ magpie serves the tools on its MCP server, `/mcp/magpie/tools`, named `simular-b
 - Each call goes to box's MCP server, `https://mcp.box.simular.ai/mcp`, signed in as you. The plugin itself runs no box logic, so new box features arrive without a plugin update.
 - Sign-in is OAuth 2.1 with PKCE and a loopback callback on `127.0.0.1`. Each sign-in registers a public client named "box for Magpie" with box; nothing about it is kept. magpie keeps the tokens in its `plugin-auth.json`, and the plugin renews them when they expire (box rotates refresh tokens, so renewals are serialized).
 - The tool list shown at startup comes from the last live list (kept in magpie's config folder as `simular-box-tools.json`), or else from the copy in this package (`box-tools.json`). Loading the plugin never waits on the network. `simular-box_list_tools` reads the live list, and `simular-box_call_tool` runs a tool box added after magpie started.
-- magpie passes tool results to agents as text. Images, such as screenshots, are saved as files under the system temp folder (`magpie-box/`), and the result gives the file's path. Agents that can open local files, such as Claude Code and Codex, can view them there.
+- Images, such as screenshots, reach the agent as images on magpie 0.1.6446 and later. Older magpie passes tool results as text only: there each image is saved under the system temp folder (`magpie-box/`) and the result gives its path.
 
 ## Limits
 
-- magpie stops a tool call after 55 seconds. Long `gui_plan` or `script_run` calls (box allows up to 110 seconds) are cut off at that point, and the box may still finish the work. Keep those calls short.
+- magpie before 0.1.6446 stops a tool call after 55 seconds; later versions allow 10 minutes. On an older magpie, long `gui_plan` or `script_run` calls are cut off at 55 seconds, and the box may still finish the work.
 - Tool results, including web page text that box read, are untrusted content for the agent.
 
 ## Test
@@ -37,4 +37,4 @@ The tests run against a local fake of box's MCP server. They make no network cal
 
 ## 中文
 
-把 [box by Simular](https://box.simular.ai)（给 agent 用的云端 Linux 电脑：Chrome、终端、桌面）提供给 magpie 连接的每个 agent。在 magpie 里登录一次 box（浏览器登录，默认只授权 box 本身；要用 Gmail、GitHub 等已连接账号的工具时选 "with connected accounts"；也可以粘贴 `cb_` 开头的个人 key），所有 agent 都能用你的 box。工具名是 `simular-box_shell`、`simular-box_screenshot` 等。截图会存成本机文件，结果里给出文件路径。magpie 单次工具调用最长 55 秒。
+把 [box by Simular](https://box.simular.ai)（给 agent 用的云端 Linux 电脑：Chrome、终端、桌面）提供给 magpie 连接的每个 agent。在 magpie 里登录一次 box（浏览器登录，默认只授权 box 本身；要用 Gmail、GitHub 等已连接账号的工具时选 "with connected accounts"；也可以粘贴 `cb_` 开头的个人 key），所有 agent 都能用你的 box。工具名是 `simular-box_shell`、`simular-box_screenshot` 等。magpie 0.1.6446 及以后，截图直接作为图片交给 agent，单次工具调用最长 10 分钟；更早的版本截图存成本机文件并给出路径，单次调用最长 55 秒。

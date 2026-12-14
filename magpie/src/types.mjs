@@ -2,7 +2,7 @@
 export const PROVIDER = "simular-box"
 export const MCP_BASE = "https://mcp.box.simular.ai"
 export const MCP_PATH = "/mcp"
-export const USER_AGENT = "box-magpie/0.1.0"
+export const USER_AGENT = "box-magpie/0.1.1"
 
 export function serviceURL(value) {
   const url = new URL(value)
