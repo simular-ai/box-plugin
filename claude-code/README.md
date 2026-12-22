@@ -2,7 +2,7 @@
 
 [box](https://box.simular.ai) gives your AI agent a computer of its own: a cloud Linux desktop with Chrome and a shell that it drives over MCP, while your own computer stays free. You can watch it live and take over at https://box.simular.ai/box.
 
-Most agents need no plugin: add the MCP server `https://mcp.box.simular.ai/mcp` and sign in once (see https://box.simular.ai/install). The [simular-ai/box-plugin](https://github.com/simular-ai/box-plugin) repository holds a package for each agent that installs box its own way. Each folder stands alone and is released through that agent's channel. This folder is the Claude Code and Cowork plugin in this repository's marketplace. The plugin listed in the Claude plugin directory is [`claude/`](https://github.com/simular-ai/box-plugin/tree/main/claude), the same without offload and without the Chrome sign-in import tip.
+Most agents need no plugin: add the MCP server `https://mcp.box.simular.ai/mcp` and sign in once (see https://box.simular.ai/install). The [simular-ai/box-plugin](https://github.com/simular-ai/box-plugin) repository holds a package for each agent that installs box its own way. Each folder stands alone and is released through that agent's channel. This folder is the Claude Code and Cowork plugin in this repository's marketplace. The plugin listed in the Claude plugin directory is [simular-ai/box-claude-plugin](https://github.com/simular-ai/box-claude-plugin), the same without offload and without the Chrome sign-in import tip.
 
 | Agent | Folder | Sign-in | Install |
 | --- | --- | --- | --- |
@@ -74,10 +74,10 @@ Add a folder named after the agent with its own manifest, MCP config and, where 
 
 ## Releasing
 
-- `claude/` and `claude-code/`: bump `version` in both `.claude-plugin/plugin.json` files. Claude Code doesn't auto-update third-party marketplaces: users get it with `/plugin marketplace update simular-box` and `/plugin update simular-box@simular-box`, or with `npx @simular-ai/box connect`.
+- `claude-code/`: bump `version` in `claude-code/.claude-plugin/plugin.json`. Claude Code doesn't auto-update third-party marketplaces: users get it with `/plugin marketplace update simular-box` and `/plugin update simular-box@simular-box`, or with `npx @simular-ai/box connect`.
 - `openclaw/`: bump `version` in `openclaw/package.json` and `openclaw/openclaw.plugin.json`, then `npm run build` and `clawhub package publish .` from `openclaw/`.
 - `dsh/`: bump `version` in `dsh/package.json`, then push a tag `dsh-vX.Y.Z`. The release workflow attaches `dsh-box.tgz`.
 - `openai/`: bump `version` in `openai/plugin.json` and `publication.release_notes`, run `openai/build-zip.sh`, upload the ZIP at platform.openai.com/plugins.
 - `hermes/`: bump `version` in `hermes/plugin.json`. Users copy the folder by hand until box is in the Hermes plugin catalog.
-- The Claude plugin's CLI pin: since 1.0.0, `@simular-ai/box` on npm is the Rust CLI released from [simular-ai/box-cli](https://github.com/simular-ai/box-cli). To move the plugin to a new CLI release, change the exact CLI version in every `npx -y` command in `claude-code/skills/box-offload/SKILL.md`, `claude-code/README.md` and `claude/README.md`, and bump `version` in both `claude-code/.claude-plugin/plugin.json` and `claude/.claude-plugin/plugin.json`, in one PR (CI fails unless every pin under `claude/` and `claude-code/` names the same exact version and that version is on npm; never a range, because the Claude directory review requires that what runs is what it read).
+- The Claude plugin's CLI pin: since 1.0.0, `@simular-ai/box` on npm is the Rust CLI released from [simular-ai/box-cli](https://github.com/simular-ai/box-cli). To move the plugin to a new CLI release, change the exact CLI version in every `npx -y` command under `claude-code/`, and bump `version` in `claude-code/.claude-plugin/plugin.json`, in one PR (CI fails unless every pin there names the same exact version and that version is on npm; never a range, so what runs is what was reviewed).
 - The box CLI (`@simular-ai/box` on npm) is released from simular-ai/box-cli, not from here. `e2e/` tests the pinned version against each real client (versions in `e2e/clients.json`); see `.github/workflows/ci.yml`.
